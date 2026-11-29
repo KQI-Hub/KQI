@@ -11,7 +11,7 @@ USAGE: {sys.argv[0]} MODE FILE.kqi [options...]
  MODE
     kqitran's operation mode
      i (inspect mode)
-         gets information about a KQI File
+        gets information about a KQI File
  FILE
     the KQI file to inspect
 """)
