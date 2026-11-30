@@ -55,6 +55,9 @@ def rgb_to_ycocg_r(img: list, subsample=False):
                     cg[-1].append(round((sum(cg_pot))/len(cg_pot)))
     return y, co, cg
 
+def list_get(lst, index, default=None):
+    return lst[index] if 0 <= index < len(lst) else default
+
 def ycocg_r_to_rgb(y: list, co: list, cg: list, al: list = None, subsampled=False):
     img = []
     for rwi in range(len(y)):
@@ -78,7 +81,7 @@ def ycocg_r_to_rgb(y: list, co: list, cg: list, al: list = None, subsampled=Fals
             B = max(0, min(255, B))
 
             if al:
-                img[-1].append((R,G,B,al[rwi*len(y[0]) + pxi]))
+                img[-1].append((R,G,B, list_get(al, (rwi*len(y[0])+pxi), 255)))
             else:
                 img[-1].append((R,G,B))
     return img
