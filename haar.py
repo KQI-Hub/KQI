@@ -67,18 +67,19 @@ def haar_on_plane(chunkimg, wd, hd, qw = None):
 
     return si, hi, vi, di
 
-def list_get(lst, index, default=0):
+def list_get(lst, index, default=None):
     return lst[index] if 0 <= index < len(lst) else default
 
 def unhaar_plane(si, hi, vi, di, idat_len = None, is_col: bool = False):
     if idat_len is None:
         idat_len = len(si)
     r = []
+    n = 128 if is_col else 0
     for c in range(idat_len):
-        s = list_get(si, c)*4 if si else None
-        h = companded_table[list_get(hi, c)] if hi else None
-        v = companded_table[list_get(vi, c)] if vi else None
-        d = companded_table[list_get(di, c)] if di else None
+        s = list_get(si, c, n)*4 if si else None
+        h = companded_table[list_get(hi, c, 127)] if hi else None
+        v = companded_table[list_get(vi, c, 127)] if vi else None
+        d = companded_table[list_get(di, c, 127)] if di else None
 
         a, b, c, d = rev_haar_transform(s, h, v, d, is_col)
         a, b, c, d = round(a/4), round(b/4), round(c/4), round(d/4)
