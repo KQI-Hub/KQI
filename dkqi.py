@@ -29,7 +29,7 @@ USAGE: {sys.argv[0]} input.kqi output.[ppm/pam/qoi]
 Advanced options:
  -v
     Verbose decoder logging
- -r 
+ -r
     Attempts recovery of damaged Subbands. May further worsen output visibility.
 """)
     sys.exit()
