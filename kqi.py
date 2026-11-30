@@ -116,8 +116,6 @@ def encode(src_img, quality: int = 80, *, alpha = True, subsample: bool = False,
         if type(img_a) is list and sparse_check(img_a, 255, False):
             img_a = None
             alpha = False # disable alpha if it has no purpose
-        else:
-            alpha = False
     elif type(alpha) is list:
         img_a = alpha
     if not img_a:
