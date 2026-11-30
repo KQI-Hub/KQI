@@ -32,7 +32,7 @@ Basic options:
  -s
     Enable 4:2:0 Chroma Subsampling, smaller files but lower quality
  -e EFFORT
-    Set scQOI2 Compression Effort
+    Set scQOI2 Compression Effort (0..4), Default 2
     Higher values typically give better compression without quality loss but are slower
 Advanced options:
  -d DESCRIPTION
