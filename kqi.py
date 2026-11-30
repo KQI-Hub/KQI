@@ -88,8 +88,11 @@ def make_alpha_chunk(ctype: str, plane: bytes, effort: int):
     chk.extend(cdata)
     return chk
 
-def encode(src_img, quality: int = 80, *, alpha = True, subsample: bool = False, metadata: bool = True, comments: list = None, enc_params: str = "", description: str = None, license = None, diff_coeff = None, icc: bytes = None, effort: int = 2):
+def encode(src_img, quality: int = 80, *, alpha = True, subsample: bool = False, metadata: bool = True, comments: list = None, enc_params: str = "", description: str = None, license = None, diff_coeff = None, icc: bytes = None, effort: int = 2, alpha_quality:int = 8):
     assert quality>=1 and quality<=100, "Image quality out of range"
+    assert alpha_quality>0 and alpha_quality<9, "Alpha quality out of range"
+    assert effort>=0, "Effort cannot be under 0"
+
     bits = bytearray(b'kqif') # kqif header bytes 0-3
     # get dimensions
     img_w = len(src_img[0])
@@ -120,6 +123,12 @@ def encode(src_img, quality: int = 80, *, alpha = True, subsample: bool = False,
         img_a = alpha
     if not img_a:
         alpha = False # disable alpha if it doesnt exist
+
+    if alpha and alpha_quality < 8:
+        alph_div = 2**(9-alpha_quality)
+        for y in range(len(img_a)):
+            for x in range(len(img_a[0])):
+                img_a[y][x] = min(round(img_a[y][x]/alph_div)*alph_div, 255)
 
     channels = 3
     if alpha:

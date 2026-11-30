@@ -34,6 +34,8 @@ Basic options:
  -e EFFORT
     Set scQOI2 Compression Effort (0..4), Default 2
     Higher values typically give better compression without quality loss but are slower
+ -aq ALPHA_QUALITY
+    Alpha quality (1..8), Default is 8 (Lossless)
 Advanced options:
  -d DESCRIPTION
     Embeds a description of the image into the file
@@ -43,7 +45,7 @@ Advanced options:
     Layout: SPDX Copyright_Year Author_Name
  -nm
     Skip adding standard KQI metadata (File Creation time and Encoder information)
- -a FILE_PATH
+ -ap FILE_PATH
     Specify Alpha Channel (PGM)
     If unspecified, no alpha is added or it is derived from the input image
  -na
@@ -63,6 +65,7 @@ alpha = True
 metadata = True
 effort = 2
 quality = 80
+alpha_quality = 1
 enc_params = " ".join(sys.argv[3:])
 comments = []
 license = []
@@ -84,10 +87,14 @@ for arg in cli_args:
         quality = int(arg[3:])
     if arg.startswith("-e"):
         effort = int(arg[3:])
+    if arg.startswith("-aq"):
+        alpha_quality = int(arg[4:])
+
     if arg.startswith("-na"):
         alpha = False
-    if arg.startswith("-a"):
-        with open(arg[3:], 'rb') as f:
+
+    if arg.startswith("-ap"):
+        with open(arg[4:], 'rb') as f:
             alph_plane = f.read()
             assert alph_plane.startswith(b'P5'), "Only PGM is accepted as alpha plane"
             alpha = ppm_to_list(alph_plane)
@@ -130,7 +137,7 @@ else:
     raise ValueError("Unsupported import format!")
 
 print(f"Encoding [q{quality}, Entropy Effort: {effort}]")
-kqi_bytes = encode(input_bitmap, quality, subsample=subsample, alpha=alpha, metadata=metadata, enc_params=enc_params, comments=comments, description=description, license=license, diff_coeff=diff_coeff, icc=icc_profile, effort=effort)
+kqi_bytes = encode(input_bitmap, quality, subsample=subsample, alpha=alpha, metadata=metadata, enc_params=enc_params, comments=comments, description=description, license=license, diff_coeff=diff_coeff, icc=icc_profile, effort=effort, alpha_quality=alpha_quality)
 w, h = len(input_bitmap[0]), len(input_bitmap)
 print(f"Compressed to {len(kqi_bytes)} bytes ({round((len(kqi_bytes)*8)/(w*h), 3)} bpp) at {w} x {h}.")
 
