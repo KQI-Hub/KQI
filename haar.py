@@ -7,9 +7,12 @@ def haar_transform(a, b, c, d):
     d = b+c-(a+d)
     return s, h, v, d
 
-def rev_haar_transform(s, h, v, d):
+def rev_haar_transform(s, h, v, d, is_col: bool = False):
     if s is None:
-        s = 0
+        if is_col:
+            s = 510
+        else:
+            s = 0
     if h is None:
         h = 0
     if v is None:
@@ -67,7 +70,7 @@ def haar_on_plane(chunkimg, wd, hd, qw = None):
 def list_get(lst, index, default=0):
     return lst[index] if 0 <= index < len(lst) else default
 
-def unhaar_plane(si, hi, vi, di, idat_len = None):
+def unhaar_plane(si, hi, vi, di, idat_len = None, is_col: bool = False):
     if idat_len is None:
         idat_len = len(si)
     r = []
@@ -77,7 +80,7 @@ def unhaar_plane(si, hi, vi, di, idat_len = None):
         v = companded_table[list_get(vi, c)] if vi else None
         d = companded_table[list_get(di, c)] if di else None
 
-        a, b, c, d = rev_haar_transform(s, h, v, d)
+        a, b, c, d = rev_haar_transform(s, h, v, d, is_col)
         a, b, c, d = round(a/4), round(b/4), round(c/4), round(d/4)
         r.append([clamp(a, 0, 255), clamp(b, 0, 255), clamp(c, 0, 255), clamp(d, 0, 255)])
     return r

@@ -181,7 +181,7 @@ def compress(data: bytes, effort: int = 2):
         return min(candidates, key=lambda candidate: len(huffman_enc(candidate)))
     raise ValueError("Invalid Effort Value")
 
-def decompress(data: bytes):
+def decompress(data: bytes, recover: bool = False):
     bytes_table = [bytearray([32]), bytearray([0])]*32 # initialize to ascii space and null, which I think are useful
 
     decompressed_data = bytearray()
@@ -190,45 +190,52 @@ def decompress(data: bytes):
     prev_op = None
 
     seek = 0
-    while seek < len(data):
-        b = data[seek]
-        dtype = b>>6 # extract bittype
-        pload = b%64 # extract payload value
+    try:
+        while seek < len(data):
+            b = data[seek]
+            dtype = b>>6 # extract bittype
+            pload = b%64 # extract payload value
 
-        if dtype == 3: # SCQ2_OP_BYTES
-            offset = seek+1
-            assert len(data) >= offset+pload+1, "Truncated Byte End!"
-            byte_buffer = data[offset:offset+pload+1]
+            if dtype == 3: # SCQ2_OP_BYTES
+                offset = seek+1
+                assert len(data) >= offset+pload+1, "Truncated Byte End!"
+                byte_buffer = data[offset:offset+pload+1]
 
-            decompressed_data.extend(byte_buffer)
+                decompressed_data.extend(byte_buffer)
 
-            if byte_buffer not in bytes_table:
-                bytes_table.append(byte_buffer)
-                bytes_table = bytes_table[1:] # drop first entry
-            seek+=pload+1
+                if byte_buffer not in bytes_table:
+                    bytes_table.append(byte_buffer)
+                    bytes_table = bytes_table[1:] # drop first entry
+                seek+=pload+1
 
-        elif dtype == 2: # SCQ2_OP_REF
-            e = bytes_table[63-pload]
-            prev_op = [dtype, e]
-            decompressed_data.extend(e)
+            elif dtype == 2: # SCQ2_OP_REF
+                e = bytes_table[63-pload]
+                prev_op = [dtype, e]
+                decompressed_data.extend(e)
 
-        elif dtype == 1: # SCQ2_OP_DIFF
-            assert seek != 0, "SCQ2_OP_DIFF before any decoded data!"
-            if pload > 31:
-                pload -= 64
-            bt = (decompressed_data[-1]+pload) % 256
+            elif dtype == 1: # SCQ2_OP_DIFF
+                assert seek != 0, "SCQ2_OP_DIFF before any decoded data!"
+                if pload > 31:
+                    pload -= 64
+                bt = (decompressed_data[-1]+pload) % 256
 
-            prev_op = [dtype, pload]
-            decompressed_data.append(bt)
+                prev_op = [dtype, pload]
+                decompressed_data.append(bt)
 
-        elif dtype == 0: # SCQ2_OP_RUN
-            assert prev_op is not None, "SCQ2_OP_RUN before without an eligable previous OP!"
-            for _ in range(pload+1):
-                if prev_op[0] == 2:
-                    decompressed_data.extend(prev_op[1])
-                elif prev_op[0] == 1:
-                    decompressed_data.append((decompressed_data[-1]+prev_op[1])%256)
+            elif dtype == 0: # SCQ2_OP_RUN
+                assert prev_op is not None, "SCQ2_OP_RUN before without an eligable previous OP!"
+                for _ in range(pload+1):
+                    if prev_op[0] == 2:
+                        decompressed_data.extend(prev_op[1])
+                    elif prev_op[0] == 1:
+                        decompressed_data.append((decompressed_data[-1]+prev_op[1])%256)
 
-        seek+=1
+            seek+=1
+    except Exception as e:
+        print(f'scQOI2 Decoder: Error occured: {e}. Bailing out!')
+        if recover:
+            return decompressed_data
+        else:
+            raise e
 
     return decompressed_data

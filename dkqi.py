@@ -25,6 +25,12 @@ USAGE: {sys.argv[0]} input.kqi output.[ppm/pam/qoi]
     The compressed input file (KQI)
  OUTPUT
     The PPM, PGM, PAM, or QOI output file
+
+Advanced options:
+ -v
+    Verbose decoder logging
+ -r 
+    Attempts recovery of damaged Subbands. May further worsen output visibility.
 """)
     sys.exit()
 
@@ -35,8 +41,23 @@ kqi_data = open(src, "rb").read()
 
 out_format = sys.argv[2].split(".")[-1].lower()
 
+recover = False
+verbose = False
+cli_args = []
+for arg in sys.argv[3:]:
+    if arg.startswith("-"):
+        cli_args.append(arg)
+    else:
+        cli_args[-1]+=" "+arg
+
+for arg in cli_args:
+    if arg.startswith("-r"):
+        recover = True
+    if arg.startswith("-v"):
+        verbose = True
+
 start = time.time_ns()
-image = decode(kqi_data)
+image = decode(kqi_data, verbose=verbose, recover=recover)
 end = time.time_ns()
 
 if out_format == "ppm":

@@ -24,13 +24,13 @@ def huffman_enc(cbytes):
 
     return huff_bytes
 
-def huffman_dec(cbytes):
+def huffman_dec(cbytes, recover: bool = False):
     huffsize = cbytes[0]+cbytes[1]*256 # get tree size
     seek=2 # seek at tree start
     hufftree = cbytes[seek:seek+(huffsize*4)] # extract tree
     seek+=(huffsize*4) # seek at codepoints start
     huffman_points = huffman_decode(hufftree) # get huffman code points
-    dec_bytes = dehuffman(cbytes[seek:], huffman_points) # decode the data with the tree
+    dec_bytes = dehuffman(cbytes[seek:], huffman_points, recover) # decode the data with the tree
 
     return dec_bytes
 
@@ -94,32 +94,39 @@ def huffman_decode(tree: bytes):
     #print(serial) - debug: print out serialized tree
     return serial
 
-def dehuffman(huffdat: bytes, huffman_points: list):
-    buffer_floor = 64 # keep at least 64 bits of data loaded into the buffer. This gives the decoder a max code length of 64. smaller size = faster, but less compatible with SQ files.
-    decode_buffer = []
-    seek = 0 # start at index 0
-    output = bytearray()
+def dehuffman(huffdat: bytes, huffman_points: list, recover: bool = False):
+    try:
+        buffer_floor = 64 # keep at least 64 bits of data loaded into the buffer. This gives the decoder a max code length of 64. smaller size = faster, but less compatible with SQ files.
+        decode_buffer = []
+        seek = 0 # start at index 0
+        output = bytearray()
 
-    while True: # continue forever until a break is called
+        while True: # continue forever until a break is called
 
-        while len(decode_buffer) < buffer_floor and seek < len(huffdat): # refill buffer if its possible
-            decode_buffer.extend(bittools.byte_to_boollist(huffdat[seek])[::-1])
-            seek+=1
+            while len(decode_buffer) < buffer_floor and seek < len(huffdat): # refill buffer if its possible
+                decode_buffer.extend(bittools.byte_to_boollist(huffdat[seek])[::-1])
+                seek+=1
 
-        codelen = 0 # length of code, index position in decode_buffer
-        pointed_index = 0 # points to the location in huffman points
+            codelen = 0 # length of code, index position in decode_buffer
+            pointed_index = 0 # points to the location in huffman points
 
-        while True:
-            if huffman_points[(pointed_index*2)+int(decode_buffer[codelen])] < 0:
-                val = -(huffman_points[(pointed_index*2)+int(decode_buffer[codelen])]+1)
-                if val == 256: # EOF
-                    return output # exit function
-                output.append(val)
-                decode_buffer = decode_buffer[codelen+1:] # consume bytes
-                break
-            else:
-                pointed_index = huffman_points[(pointed_index*2)+int(decode_buffer[codelen])]
-            codelen+=1
+            while True:
+                if huffman_points[(pointed_index*2)+int(decode_buffer[codelen])] < 0:
+                    val = -(huffman_points[(pointed_index*2)+int(decode_buffer[codelen])]+1)
+                    if val == 256: # EOF
+                        return output # exit function
+                    output.append(val)
+                    decode_buffer = decode_buffer[codelen+1:] # consume bytes
+                    break
+                else:
+                    pointed_index = huffman_points[(pointed_index*2)+int(decode_buffer[codelen])]
+                codelen+=1
+    except Exception as e:
+        print(f'Huffman Decoder: Error occured: {e}. Bailing out!')
+        if recover:
+            return output
+        else:
+            raise e
 
 def freq_eval(dat: bytes, eof: bool = False):
     # generate frequency table for huffman coding

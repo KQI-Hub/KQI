@@ -188,18 +188,18 @@ def encode(src_img, quality: int = 80, *, alpha = True, subsample: bool = False,
             if not spy:
                 bits.extend(make_subband_chunk("Y", sby, sbt, effort))
 
-            spco = sparse_check(sbco, 0) if sbt == 0 else sparse_check(sbco, 127)
+            spco = sparse_check(sbco, 128) if sbt == 0 else sparse_check(sbco, 127)
             if not spco:
                 bits.extend(make_subband_chunk("O", sbco, sbt, effort))
 
-            spcg = sparse_check(sbcg, 0) if sbt == 0 else sparse_check(sbcg, 127)
+            spcg = sparse_check(sbcg, 128) if sbt == 0 else sparse_check(sbcg, 127)
             if not spcg:
                 bits.extend(make_subband_chunk("G", sbcg, sbt, effort))
 
     bits.extend(b'eF') # EoF Marker
     return bits
 
-def decode(kqi_bytes: bytes, *, verbose = False):
+def decode(kqi_bytes: bytes, *, verbose = False, recover = False):
     if kqi_bytes[0:4] != b'kqif':
         raise ValueError("Not a KQI Image!")
     img_w = int.from_bytes(kqi_bytes[4:8], "little")
@@ -236,7 +236,7 @@ def decode(kqi_bytes: bytes, *, verbose = False):
             if verbose:
                 print('sY chunk found, subband:', sbid, 'length:', chk_len)
             try:
-                y_sb[sbid] = decompress(huffman_dec(kqi_bytes[bw+9:bw+8+chk_len]))
+                y_sb[sbid] = decompress(huffman_dec(kqi_bytes[bw+9:bw+8+chk_len], recover), recover)
             except Exception as e:
                 print(f'An error occured in image decoding! {e}\nExpect damaged/degraded output!')
 
@@ -245,7 +245,7 @@ def decode(kqi_bytes: bytes, *, verbose = False):
             if verbose:
                 print('sO chunk found, subband:', sbid, 'length:', chk_len)
             try:
-                co_sb[sbid] = decompress(huffman_dec(kqi_bytes[bw+9:bw+8+chk_len]))
+                co_sb[sbid] = decompress(huffman_dec(kqi_bytes[bw+9:bw+8+chk_len], recover), recover)
             except Exception as e:
                 print(f'An error occured in image decoding! {e}\nExpect damaged/degraded output!')
 
@@ -254,7 +254,7 @@ def decode(kqi_bytes: bytes, *, verbose = False):
             if verbose:
                 print('sG chunk found, subband:', sbid, 'length:', chk_len)
             try:
-                cg_sb[sbid] = decompress(huffman_dec(kqi_bytes[bw+9:bw+8+chk_len]))
+                cg_sb[sbid] = decompress(huffman_dec(kqi_bytes[bw+9:bw+8+chk_len], recover), recover)
             except Exception as e:
                 print(f'An error occured in image decoding! {e}\nExpect damaged/degraded output!')
 
@@ -262,7 +262,7 @@ def decode(kqi_bytes: bytes, *, verbose = False):
             if verbose:
                 print('aL chunk found, length:', chk_len)
             try:
-                alph = decompress(huffman_dec(kqi_bytes[bw+8:bw+8+chk_len]))
+                alph = decompress(huffman_dec(kqi_bytes[bw+8:bw+8+chk_len], recover), recover)
             except Exception as e:
                 print(f'An error occured in image decoding! {e}\nExpect damaged/degraded output!')
         else:
@@ -276,14 +276,14 @@ def decode(kqi_bytes: bytes, *, verbose = False):
     dimg_y = chunkmap_to_bitmap(cdimg, img_w, img_h)
 
     if iscolor:
-        cods = unhaar_plane(co_sb[0], co_sb[1], co_sb[2], co_sb[3], cimg_sbl)
+        cods = unhaar_plane(co_sb[0], co_sb[1], co_sb[2], co_sb[3], cimg_sbl, True)
         cods = flatten(chunkmap_to_bitmap(cods, cimg_hw, cimg_hh))
-        cdimg = unhaar_plane(cods, co_sb[4], co_sb[5], co_sb[6])
+        cdimg = unhaar_plane(cods, co_sb[4], co_sb[5], co_sb[6], None, True)
         dimg_co = chunkmap_to_bitmap(cdimg, cimg_w, cimg_h)
 
-        cgds = unhaar_plane(cg_sb[0], cg_sb[1], cg_sb[2], cg_sb[3], cimg_sbl)
+        cgds = unhaar_plane(cg_sb[0], cg_sb[1], cg_sb[2], cg_sb[3], cimg_sbl, True)
         cgds = flatten(chunkmap_to_bitmap(cgds, cimg_hw, cimg_hh))
-        cdimg = unhaar_plane(cgds, cg_sb[4], cg_sb[5], cg_sb[6])
+        cdimg = unhaar_plane(cgds, cg_sb[4], cg_sb[5], cg_sb[6], None, True)
         dimg_cg = chunkmap_to_bitmap(cdimg, cimg_w, cimg_h)
 
         return ycocg_r_to_rgb(dimg_y, dimg_co, dimg_cg, alph, subsampled=is_subsampled)
