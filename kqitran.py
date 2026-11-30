@@ -41,7 +41,8 @@ def kqi_to_chunks(kqi_bytes: bytes, verbose: bool = False):
         if TwoCC == b'eF':
             break
         if len(TwoCC) != 2:
-            raise EOFError("Read past end of KQI file, eF marker missed")
+            print ("An error occured in image decoding! Read past end of KQI file, eF marker missed! File may be severely corrupted!")
+            break
 
         chk_len = int.from_bytes(kqi_bytes[bw+2:bw+8], "little")
 

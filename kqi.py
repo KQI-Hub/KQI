@@ -227,32 +227,49 @@ def decode(kqi_bytes: bytes, *, verbose = False):
         if TwoCC == b'eF':
             break
         if len(TwoCC) != 2:
-            raise EOFError("Read past end of KQI file, eF marker missed")
+            print ("An error occured in image decoding! Read past end of KQI file, eF marker missed! File may be severely corrupted!")
+            break
 
         chk_len = int.from_bytes(kqi_bytes[bw+2:bw+8], "little")
         if TwoCC == b'sY':
             sbid = kqi_bytes[bw+8]
             if verbose:
                 print('sY chunk found, subband:', sbid, 'length:', chk_len)
-            y_sb[sbid] = decompress(huffman_dec(kqi_bytes[bw+9:bw+8+chk_len]))
+            try:
+                y_sb[sbid] = decompress(huffman_dec(kqi_bytes[bw+9:bw+8+chk_len]))
+            except Exception as e:
+                print(f'An error occured in image decoding! {e}\nExpect damaged/degraded output!')
+
         elif TwoCC == b'sO':
             sbid = kqi_bytes[bw+8]
             if verbose:
                 print('sO chunk found, subband:', sbid, 'length:', chk_len)
-            co_sb[sbid] = decompress(huffman_dec(kqi_bytes[bw+9:bw+8+chk_len]))
+            try:
+                co_sb[sbid] = decompress(huffman_dec(kqi_bytes[bw+9:bw+8+chk_len]))
+            except Exception as e:
+                print(f'An error occured in image decoding! {e}\nExpect damaged/degraded output!')
+
         elif TwoCC == b'sG':
             sbid = kqi_bytes[bw+8]
             if verbose:
                 print('sG chunk found, subband:', sbid, 'length:', chk_len)
-            cg_sb[sbid] = decompress(huffman_dec(kqi_bytes[bw+9:bw+8+chk_len]))
+            try:
+                cg_sb[sbid] = decompress(huffman_dec(kqi_bytes[bw+9:bw+8+chk_len]))
+            except Exception as e:
+                print(f'An error occured in image decoding! {e}\nExpect damaged/degraded output!')
+
         elif TwoCC == b'aL' and channels%2 == 0:
             if verbose:
                 print('aL chunk found, length:', chk_len)
-            alph = decompress(huffman_dec(kqi_bytes[bw+8:bw+8+chk_len]))
+            try:
+                alph = decompress(huffman_dec(kqi_bytes[bw+8:bw+8+chk_len]))
+            except Exception as e:
+                print(f'An error occured in image decoding! {e}\nExpect damaged/degraded output!')
         else:
             if verbose:
                 print(TwoCC, chk_len) # simply print unknown chunk statistics
         bw+=chk_len+8
+
     yds = unhaar_plane(y_sb[0], y_sb[1], y_sb[2], y_sb[3], img_sbl)
     yds = flatten(chunkmap_to_bitmap(yds, img_hw, img_hh))
     cdimg = unhaar_plane(yds, y_sb[4], y_sb[5], y_sb[6])

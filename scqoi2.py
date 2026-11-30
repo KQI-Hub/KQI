@@ -7,7 +7,7 @@ def emit_buffer(data: bytes):
     r = bytes([192+len(data)-1])
     return r+data
 
-def compress_e0(data: bytes): # Effort 0
+def compress_e0(data: bytes): # Effort 0, just wraps bytes in an scQOI2 stream, no compression
     bytes_table = [bytearray([32]), bytearray([0])]*32 # initialize to ascii space and null, which I think are useful
     compressed_data = bytearray()
     byte_buffer = bytearray()

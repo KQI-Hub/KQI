@@ -39,14 +39,23 @@ def haar_on_plane(chunkimg, wd, hd, qw = None):
                 s = round(s/qw[0])
                 s = clamp(round(s*qw[0]), 0, 1020)
             if qw[1]:
-                h = round(h/qw[1])
-                h = clamp(round(h*qw[1]), -510, 510)
+                if qw[1] > abs(h):
+                    h = 0
+                else:
+                   h = round(h/qw[1])
+                   h = clamp(round(h*qw[1]), -510, 510)
             if qw[2]:
-                v = round(v/qw[2])
-                v = clamp(round(v*qw[2]), -510, 510)
+                if qw[2] > abs(v):
+                    v = 0
+                else:
+                   v = round(v/qw[2])
+                   v = clamp(round(v*qw[2]), -510, 510)
             if qw[3]:
-                d = round(d/qw[3])
-                d = clamp(round(d*qw[3]), -510, 510)
+                if qw[3] > abs(d):
+                    d = 0
+                else:
+                   d = round(d/qw[3])
+                   d = clamp(round(d*qw[3]), -510, 510)
 
         si.append(round((s/4)))
         hi.append(compand(h)),
@@ -55,15 +64,18 @@ def haar_on_plane(chunkimg, wd, hd, qw = None):
 
     return si, hi, vi, di
 
+def list_get(lst, index, default=0):
+    return lst[index] if 0 <= index < len(lst) else default
+
 def unhaar_plane(si, hi, vi, di, idat_len = None):
     if idat_len is None:
         idat_len = len(si)
     r = []
     for c in range(idat_len):
-        s = si[c]*4 if si else None
-        h = companded_table[hi[c]] if hi else None
-        v = companded_table[vi[c]] if vi else None
-        d = companded_table[di[c]] if di else None
+        s = list_get(si, c)*4 if si else None
+        h = companded_table[list_get(hi, c)] if hi else None
+        v = companded_table[list_get(vi, c)] if vi else None
+        d = companded_table[list_get(di, c)] if di else None
 
         a, b, c, d = rev_haar_transform(s, h, v, d)
         a, b, c, d = round(a/4), round(b/4), round(c/4), round(d/4)

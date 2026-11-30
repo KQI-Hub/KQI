@@ -14,7 +14,7 @@ from kqi import VER, decode
 from ppmgen import pam_from_list, ppm_from_list, pgm_from_list # pgm/ppm support
 from qoicom import encode as qoi_enc # qoi support
 
-import sys
+import sys, time # CLI support, Speed report
 
 print(__doc__.replace("{VER}", VER))
 
@@ -35,7 +35,9 @@ kqi_data = open(src, "rb").read()
 
 out_format = sys.argv[2].split(".")[-1].lower()
 
+start = time.time_ns()
 image = decode(kqi_data)
+end = time.time_ns()
 
 if out_format == "ppm":
     out_bytes = ppm_from_list(image)
@@ -48,9 +50,11 @@ elif out_format in ("qoi"):
 else:
     raise ValueError("Unsupported import format!")
 
-#print(f"Encoding [Input: {input_format}, q{quality}, effort: {effort}]")
+print(f"Decoding to pixels...")
 
-#w, h = len(input_bitmap[0]), len(input_bitmap)
-#print(f"Compressed to {len(kqi_bytes)} bytes ({round(len(kqi_bytes)/(w*h), 3)} bpp) at {w} x {h}.")
+w, h = len(image[0]), len(image)
 
 open(out, "wb").write(out_bytes)
+mp = (w*h) / 1000000
+time = (end - start) / 1_000_000_000 # note, output encoding time is excluded. output is seconds
+print(f"Decoded! {w} x {h}, {round(mp/time, 4)} MP/s.")
