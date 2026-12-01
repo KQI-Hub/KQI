@@ -49,7 +49,7 @@ def kqi_to_chunks(kqi_bytes: bytes, verbose: bool = False):
         chunk_layout.append(TwoCC.decode('ascii'))
         chunk_data.append(kqi_bytes[bw+8:bw+8+chk_len])
 
-        if TwoCC in (b'sY', b'sO', b'sG', b'tC', b'tE', b'tL', b'tD', b'tX', b'aL', b'cS'):
+        if TwoCC in (b'sY', b'sO', b'sG', b'tC', b'tE', b'tL', b'tD', b'tX', b'aL', b'cS', b'cR', b'cB'):
             if verbose:
                 print(f"{TwoCC.decode('ascii')} Chunk Found: {chk_len} Bytes")
         else:

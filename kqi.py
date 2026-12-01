@@ -88,7 +88,7 @@ def make_alpha_chunk(ctype: str, plane: bytes, effort: int):
     chk.extend(cdata)
     return chk
 
-def encode(src_img, quality: int = 80, *, alpha = True, subsample: bool = False, metadata: bool = True, comments: list = None, enc_params: str = "", description: str = None, license = None, diff_coeff = None, icc: bytes = None, effort: int = 2, alpha_quality:int = 8):
+def encode(src_img, quality: int = 80, *, alpha = True, subsample: bool = False, metadata: bool = True, comments: list = None, enc_params: str = "", description: str = None, license = None, diff_coeff = None, icc: bytes = None, effort: int = 2, alpha_quality: int = 8, checksum: bool = False, verbose: bool = False):
     assert quality>=1 and quality<=100, "Image quality out of range"
     assert alpha_quality>0 and alpha_quality<9, "Alpha quality out of range"
     assert effort>=0, "Effort cannot be under 0"
@@ -125,6 +125,8 @@ def encode(src_img, quality: int = 80, *, alpha = True, subsample: bool = False,
         alpha = False # disable alpha if it doesnt exist
 
     if alpha and alpha_quality < 8:
+        if verbose:
+            print('Degrading alpha quality')
         alph_div = 2**(9-alpha_quality)
         for y in range(len(img_a)):
             for x in range(len(img_a[0])):
@@ -141,6 +143,9 @@ def encode(src_img, quality: int = 80, *, alpha = True, subsample: bool = False,
     bits.append(int(subsample)) # subsampling mode, 0=4:4:4, 1=4:2:0; byte 14
     bits.append(0) # reserved/padding, byte 15
 
+    if verbose:
+        print('Encoded kqif header')
+
     if icc:
         bits.extend(make_chunk("cS", icc)) # embed ICC profile
     if metadata:
@@ -156,6 +161,9 @@ def encode(src_img, quality: int = 80, *, alpha = True, subsample: bool = False,
     for comment in comments:
         bits.extend(make_text_chunk("X", comment)) # add comments
 
+    if verbose:
+        print('Encoded KQI metadata')
+
     # lossy companded YCoCg-R, it is good for colors with low saturation
     if grayscale:
         img_y = src_img
@@ -167,10 +175,17 @@ def encode(src_img, quality: int = 80, *, alpha = True, subsample: bool = False,
         qd_coeff = qual_div-1
     else:
         qd_coeff = diff_coeff # set difference coefficient directly.
+
+    if verbose:
+        print(f'Difference Coefficient: {qd_coeff}')
+
     y_w = 1.5
     co_w = 1.8
     cg_w = 1.9
     subband_w = [0.4, 0.85, 0.85, 1.35, 1.9, 1.9, 2.2]
+
+    if verbose:
+        print('Encoding KQI pixel data')
 
     # transform to haar stuffs -- note: please make it support grayscale later
     # yss, ysh, ysv, ysd, yh, yv, yd
@@ -204,7 +219,61 @@ def encode(src_img, quality: int = 80, *, alpha = True, subsample: bool = False,
                 bits.extend(make_subband_chunk("G", sbcg, sbt, effort))
 
     bits.extend(b'eF') # EoF Marker
+    if verbose:
+        print('Added EoF marker')
+
+    if checksum:
+        if verbose:
+            print('Calculating checksums')
+        head = bits[:16]
+        body = bits[16:]
+        chunk_layout, chunk_len, chunk_data = kqi_to_chunks(bits)
+
+        bkup = bytearray()
+        for cht, chl in zip(chunk_layout, chunk_len):
+            bkup.extend(cht)
+            bkup.extend(chl)
+
+        cb = make_chunk('cB', bkup)
+
+        crcs = bytearray(kqi_sum32(bkup))
+        for dat in chunk_data:
+            crc = kqi_sum32(dat)
+            crcs.extend(crc)
+
+        cr = make_chunk('cR', crcs)
+        rbits = head
+        rbits.extend(cr)
+        rbits.extend(cb)
+        rbits.extend(body)
+        return rbits
+
     return bits
+
+def kqi_sum32(data: bytes):
+    csum = 0
+    for b in data:
+        csum+=(b+1)
+    return int(csum%4294967296).to_bytes(4, 'little')
+
+def kqi_to_chunks(kqi_bytes: bytes, verbose: bool = False):
+    bw = 16 # start at the start of the 1st chunk
+    chunk_layout = []
+    chunk_len = []
+    chunk_data = []
+    while True:
+        TwoCC = kqi_bytes[bw:bw+2]
+        if TwoCC == b'eF':
+            break
+        chk_len = kqi_bytes[bw+2:bw+8]
+        chk_len_i = int.from_bytes(chk_len, "little")
+
+        chunk_layout.append(TwoCC)
+        chunk_len.append(chk_len)
+        chunk_data.append(kqi_bytes[bw+8:bw+8+chk_len_i])
+
+        bw+=chk_len_i+8
+    return chunk_layout, chunk_len, chunk_data
 
 def decode(kqi_bytes: bytes, *, verbose = False, recover = False):
     if kqi_bytes[0:4] != b'kqif':

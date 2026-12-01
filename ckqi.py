@@ -54,6 +54,10 @@ Advanced options:
     Embed ICC Color Profile into image
  -c COMMENT
     Add a comment into the KQI bitstream
+ -r
+    Enable CRC and Container backup chunks
+ -v
+    Enable verbose logging
 """)
     sys.exit()
 
@@ -72,6 +76,8 @@ license = []
 description = None
 diff_coeff = None
 icc_profile = None
+checksum = False
+verbose = False
 
 cli_args = []
 for arg in sys.argv[3:]:
@@ -83,6 +89,10 @@ for arg in sys.argv[3:]:
 for arg in cli_args:
     if arg.startswith("-s"):
         subsample = True
+    if arg.startswith("-r"):
+        checksum = True
+    if arg.startswith("-v"):
+        verbose = True
     if arg.startswith("-q"):
         quality = int(arg[3:])
     if arg.startswith("-e"):
@@ -137,7 +147,7 @@ else:
     raise ValueError("Unsupported import format!")
 
 print(f"Encoding [q{quality}, Entropy Effort: {effort}]")
-kqi_bytes = encode(input_bitmap, quality, subsample=subsample, alpha=alpha, metadata=metadata, enc_params=enc_params, comments=comments, description=description, license=license, diff_coeff=diff_coeff, icc=icc_profile, effort=effort, alpha_quality=alpha_quality)
+kqi_bytes = encode(input_bitmap, quality, subsample=subsample, alpha=alpha, metadata=metadata, enc_params=enc_params, comments=comments, description=description, license=license, diff_coeff=diff_coeff, icc=icc_profile, effort=effort, alpha_quality=alpha_quality, checksum=checksum, verbose=verbose)
 w, h = len(input_bitmap[0]), len(input_bitmap)
 print(f"Compressed to {len(kqi_bytes)} bytes ({round((len(kqi_bytes)*8)/(w*h), 3)} bpp) at {w} x {h}.")
 
