@@ -36,6 +36,10 @@ Basic options:
     Higher values typically give better compression without quality loss but are slower
  -aq ALPHA_QUALITY
     Alpha quality (1..8), Default is 8 (Lossless)
+ -p PROFILE
+    sets KQI profile
+    0 is 2-level Haar
+    1 is 4-level Haar, better for lower bitrates
 Advanced options:
  -d DESCRIPTION
     Embeds a description of the image into the file
@@ -78,6 +82,7 @@ diff_coeff = None
 icc_profile = None
 checksum = False
 verbose = False
+profile = 0
 
 cli_args = []
 for arg in sys.argv[3:]:
@@ -95,6 +100,8 @@ for arg in cli_args:
         verbose = True
     if arg.startswith("-q"):
         quality = int(arg[3:])
+    if arg.startswith("-p"):
+        profile = int(arg[3:])
     if arg.startswith("-e"):
         effort = int(arg[3:])
     if arg.startswith("-aq"):
@@ -147,7 +154,7 @@ else:
     raise ValueError("Unsupported import format!")
 
 print(f"Encoding [q{quality}, Entropy Effort: {effort}]")
-kqi_bytes = encode(input_bitmap, quality, subsample=subsample, alpha=alpha, metadata=metadata, enc_params=enc_params, comments=comments, description=description, license=license, diff_coeff=diff_coeff, icc=icc_profile, effort=effort, alpha_quality=alpha_quality, checksum=checksum, verbose=verbose)
+kqi_bytes = encode(input_bitmap, quality, subsample=subsample, alpha=alpha, metadata=metadata, enc_params=enc_params, comments=comments, description=description, license=license, diff_coeff=diff_coeff, icc=icc_profile, effort=effort, alpha_quality=alpha_quality, checksum=checksum, verbose=verbose, profile=profile)
 w, h = len(input_bitmap[0]), len(input_bitmap)
 print(f"Compressed to {len(kqi_bytes)} bytes ({round((len(kqi_bytes)*8)/(w*h), 3)} bpp) at {w} x {h}.")
 

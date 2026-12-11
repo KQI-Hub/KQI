@@ -28,15 +28,33 @@ def sparse_check(plane: list, sparse_val: int, flat: bool = True):
                     return False
     return True
 
-def kqi_haar_plane(channel, img_w, img_h, img_hw, img_hh, q, chw, sbw):
+def kqi_haar_plane(channel, img_w, img_h, q, chw, sbw, fourlevels: bool = False):
     out_w = [None, 1+(q*chw*sbw[4]), 1+(q*chw*sbw[5]), 1+(q*chw*sbw[6])]
     in_w = [1+(q*chw*sbw[0]), 1+(q*chw*sbw[1]), 1+(q*chw*sbw[2]), 1+(q*chw*sbw[3])]
+
+    img_hw, img_hh = (img_w+1)//2, (img_h+1)//2
+    if fourlevels:
+        ininin_w = [1+(q*chw*sbw[0]), 1+(q*chw*sbw[1]), 1+(q*chw*sbw[2]), 1+(q*chw*sbw[3])]
+        inin_w = [None, 1+(q*chw*sbw[4]), 1+(q*chw*sbw[5]), 1+(q*chw*sbw[6])]
+        in_w = [None, 1+(q*chw*sbw[7]), 1+(q*chw*sbw[8]), 1+(q*chw*sbw[9])]
+        out_w = [None, 1+(q*chw*sbw[10]), 1+(q*chw*sbw[11]), 1+(q*chw*sbw[12])]
+
+        img_qw, img_qh = (img_hw+1)//2, (img_hh+1)//2
+        img_ew, img_eh = (img_qw+1)//2, (img_qh+1)//2
 
     chunked_image = bitmap_to_chunkmap(channel)
     s, h, v, d = haar_on_plane(chunked_image, img_w, img_h, out_w)
     chunked_s = flat_bitmap_to_chunkmap(s, img_hw, img_hh)
     ss, sh, sv, sd = haar_on_plane(chunked_s, img_hw, img_hh, in_w)
-    return ss, sh, sv, sd, h, v, d
+
+    if fourlevels:
+        chunked_ss = flat_bitmap_to_chunkmap(ss, img_qw, img_qh)
+        sss, ssh, ssv, ssd = haar_on_plane(chunked_ss, img_qw, img_qh, inin_w)
+        chunked_sss = flat_bitmap_to_chunkmap(sss, img_ew, img_eh)
+        ssss, sssh, sssv, sssd = haar_on_plane(chunked_sss, img_ew, img_eh, ininin_w)
+        return ssss, sssh, sssv, sssd, ssh, ssv, ssd, sh, sv, sd, h, v, d
+    else:
+        return ss, sh, sv, sd, h, v, d
 
 def flatten(lst):
     out = []
@@ -88,10 +106,12 @@ def make_alpha_chunk(ctype: str, plane: bytes, effort: int):
     chk.extend(cdata)
     return chk
 
-def encode(src_img, quality: int = 80, *, alpha = True, subsample: bool = False, metadata: bool = True, comments: list = None, enc_params: str = "", description: str = None, license = None, diff_coeff = None, icc: bytes = None, effort: int = 2, alpha_quality: int = 8, checksum: bool = False, verbose: bool = False):
+def encode(src_img, quality: int = 80, *, alpha = True, subsample: bool = False, metadata: bool = True, comments: list = None, enc_params: str = "", description: str = None, license = None, diff_coeff = None, icc: bytes = None, effort: int = 2, alpha_quality: int = 8, checksum: bool = False, verbose: bool = False, profile: int = 0):
     assert quality>=1 and quality<=100, "Image quality out of range"
     assert alpha_quality>0 and alpha_quality<9, "Alpha quality out of range"
     assert effort>=0, "Effort cannot be under 0"
+    assert profile>=0, "Profile cannot be under 0"
+    assert profile<=2, "Unknown/Unsupported Profile"
 
     bits = bytearray(b'kqif') # kqif header bytes 0-3
     # get dimensions
@@ -141,7 +161,7 @@ def encode(src_img, quality: int = 80, *, alpha = True, subsample: bool = False,
 
     bits.append(bool(icc)*2) # colorspace, 0=sRGB+lA; 1=lRGBA; 2=ICC Chunk, byte 13
     bits.append(int(subsample)) # subsampling mode, 0=4:4:4, 1=4:2:0; byte 14
-    bits.append(0) # reserved/padding, byte 15
+    bits.append(profile) # profile setting byte, byte 15
 
     if verbose:
         print('Encoded kqif header')
@@ -182,19 +202,25 @@ def encode(src_img, quality: int = 80, *, alpha = True, subsample: bool = False,
     y_w = 1.5
     co_w = 1.8
     cg_w = 1.9
-    subband_w = [0.4, 0.85, 0.85, 1.35, 1.9, 1.9, 2.2]
+    if profile == 0:
+        subband_w = [0.4, 0.85, 0.85, 1.35, 1.9, 1.9, 2.2]
+    else: # SSSS, SSSH/SSSV, SSSD, SSH/SSV, SSD, SH/SV, SD, H/V, D
+        subband_w = [0.25, 0.35, 0.35, 0.45, 0.85, 0.85, 1.35, 1.9, 1.9, 2.2, 2.5, 2.5, 2.8]
 
     if verbose:
         print('Encoding KQI pixel data')
 
-    # transform to haar stuffs -- note: please make it support grayscale later
+    # transform to haar stuffs
     # yss, ysh, ysv, ysd, yh, yv, yd
-    y_sb = kqi_haar_plane(img_y, img_w, img_h, img_hw, img_hh, qd_coeff, y_w, subband_w)
+
+    fourlevels = bool(profile == 1)
+
+    y_sb = kqi_haar_plane(img_y, img_w, img_h, qd_coeff, y_w, subband_w, fourlevels)
     if not grayscale:
         # coss, cosh, cosv, cosd, coh, cov, cod
-        co_sb = kqi_haar_plane(img_co, cimg_w, cimg_h, cimg_hw, cimg_hh, qd_coeff, co_w, subband_w)
+        co_sb = kqi_haar_plane(img_co, cimg_w, cimg_h, qd_coeff, co_w, subband_w, fourlevels)
         # cgss, cgsh, cgsv, cgsd, cgh, cgv, cgd
-        cg_sb = kqi_haar_plane(img_cg, cimg_w, cimg_h, cimg_hw, cimg_hh, qd_coeff, cg_w, subband_w)
+        cg_sb = kqi_haar_plane(img_cg, cimg_w, cimg_h, qd_coeff, cg_w, subband_w, fourlevels)
 
     if alpha:
         bits.extend(make_alpha_chunk("L", img_a, effort))
@@ -256,6 +282,15 @@ def kqi_sum32(data: bytes):
         csum+=(b+1)
     return int(csum%4294967296).to_bytes(4, 'little')
 
+def decode_plane(sb, sizes, sbl, chroma=False): # Claude wrote this loop because my dumb ass made a bunch of repeated calls and its messy
+    cur = unhaar_plane(sb[0], sb[1], sb[2], sb[3], sbl, chroma)
+    for i, (w, h) in enumerate(sizes):
+        cur = chunkmap_to_bitmap(cur, w, h)
+        if i == len(sizes) - 1:
+            return cur
+        k = 4 + 3 * i
+        cur = unhaar_plane(flatten(cur), sb[k], sb[k + 1], sb[k + 2], None, chroma)
+
 def kqi_to_chunks(kqi_bytes: bytes, verbose: bool = False):
     bw = 16 # start at the start of the 1st chunk
     chunk_layout = []
@@ -283,19 +318,35 @@ def decode(kqi_bytes: bytes, *, verbose = False, recover = False):
     channels = kqi_bytes[12]
     colorspace = kqi_bytes[13]
     is_subsampled = bool(kqi_bytes[14])
+    profile = kqi_bytes[15]
     iscolor = channels > 2
 
     img_hw, img_hh = (img_w+1)//2, (img_h+1)//2
-    img_sbl = ((img_hw+1)//2)*((img_hh+1)//2)
-    y_sb, co_sb, cg_sb = [None]*7, [None]*7, [None]*7
+    img_qw, img_qh = (img_hw+1)//2, (img_hh+1)//2
+    img_ew, img_eh = (img_qw+1)//2, (img_qh+1)//2
+
+    if profile == 0:
+        img_sbl = ((img_hw+1)//2)*((img_hh+1)//2)
+    elif profile == 1:
+        img_sbl = ((img_ew+1)//2)*((img_eh+1)//2)
+
+    if profile == 0:
+        y_sb, co_sb, cg_sb = [None]*7, [None]*7, [None]*7
+    elif profile == 1:
+        y_sb, co_sb, cg_sb = [None]*13, [None]*13, [None]*13
     alph = None
 
     if is_subsampled:
         cimg_w, cimg_h = img_hw, img_hh
-        cimg_hw, cimg_hh = (img_hw+1)//2, (img_hh+1)//2
-        cimg_sbl = ((cimg_hw+1)//2)*((cimg_hh+1)//2)
+        cimg_hw, cimg_hh = img_qw, img_qh
+        cimg_qw, cimg_qh = img_ew, img_eh
+        cimg_ew, cimg_eh = (img_ew+1)//2, (img_eh+1)//2
+        if profile == 0:
+            cimg_sbl = ((cimg_hw+1)//2)*((cimg_hh+1)//2)
+        elif profile == 1:
+            cimg_sbl = ((cimg_ew+1)//2)*((cimg_eh+1)//2)
     else:
-        cimg_w, cimg_h, cimg_hw, cimg_hh, cimg_sbl = img_w, img_h, img_hw, img_hh, img_sbl
+        cimg_w, cimg_h, cimg_hw, cimg_hh, cimg_qw, cimg_qh, cimg_ew, cimg_eh, cimg_sbl = img_w, img_h, img_hw, img_hh, img_qw, img_qh, img_ew, img_eh, img_sbl
 
     bw = 16 # start at the start of the 1st chunk
     while True:
@@ -346,21 +397,18 @@ def decode(kqi_bytes: bytes, *, verbose = False, recover = False):
                 print(TwoCC, chk_len) # simply print unknown chunk statistics
         bw+=chk_len+8
 
-    yds = unhaar_plane(y_sb[0], y_sb[1], y_sb[2], y_sb[3], img_sbl)
-    yds = flatten(chunkmap_to_bitmap(yds, img_hw, img_hh))
-    cdimg = unhaar_plane(yds, y_sb[4], y_sb[5], y_sb[6])
-    dimg_y = chunkmap_to_bitmap(cdimg, img_w, img_h)
+    if profile == 0:
+        y_sizes  = [(img_hw, img_hh), (img_w, img_h)]
+        c_sizes  = [(cimg_hw, cimg_hh), (cimg_w, cimg_h)]
+    elif profile == 1:
+        y_sizes  = [(img_ew, img_eh), (img_qw, img_qh), (img_hw, img_hh), (img_w, img_h)]
+        c_sizes  = [(cimg_ew, cimg_eh), (cimg_qw, cimg_qh), (cimg_hw, cimg_hh), (cimg_w, cimg_h)]
+
+    dimg_y = decode_plane(y_sb, y_sizes, img_sbl)
 
     if iscolor:
-        cods = unhaar_plane(co_sb[0], co_sb[1], co_sb[2], co_sb[3], cimg_sbl, True)
-        cods = flatten(chunkmap_to_bitmap(cods, cimg_hw, cimg_hh))
-        cdimg = unhaar_plane(cods, co_sb[4], co_sb[5], co_sb[6], None, True)
-        dimg_co = chunkmap_to_bitmap(cdimg, cimg_w, cimg_h)
-
-        cgds = unhaar_plane(cg_sb[0], cg_sb[1], cg_sb[2], cg_sb[3], cimg_sbl, True)
-        cgds = flatten(chunkmap_to_bitmap(cgds, cimg_hw, cimg_hh))
-        cdimg = unhaar_plane(cgds, cg_sb[4], cg_sb[5], cg_sb[6], None, True)
-        dimg_cg = chunkmap_to_bitmap(cdimg, cimg_w, cimg_h)
+        dimg_co = decode_plane(co_sb, c_sizes, cimg_sbl, True)
+        dimg_cg = decode_plane(cg_sb, c_sizes, cimg_sbl, True)
 
         return ycocg_r_to_rgb(dimg_y, dimg_co, dimg_cg, alph, subsampled=is_subsampled)
     elif channels == 2:

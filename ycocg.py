@@ -76,9 +76,9 @@ def ycocg_r_to_rgb(y: list, co: list, cg: list, al: list = None, subsampled=Fals
             B = tmp - Co//2
             R = B + Co
 
-            R = max(0, min(255, R))
-            G = max(0, min(255, G))
-            B = max(0, min(255, B))
+            R = clamp(R)
+            G = clamp(G)
+            B = clamp(B)
 
             if al:
                 img[-1].append((R,G,B, list_get(al, (rwi*len(y[0])+pxi), 255)))
@@ -86,7 +86,7 @@ def ycocg_r_to_rgb(y: list, co: list, cg: list, al: list = None, subsampled=Fals
                 img[-1].append((R,G,B))
     return img
 
-def clamp(i, m, n):
+def clamp(i, m=0, n=255):
     return min(max(i, m), n)
 
 compand_lut = [
