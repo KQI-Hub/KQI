@@ -153,7 +153,7 @@ elif input_format in ("PPM", "PGM"):
 else:
     raise ValueError("Unsupported import format!")
 
-print(f"Encoding [q{quality}, Entropy Effort: {effort}]")
+print(f"Encoding [Profile {profile}, q{quality}, Entropy Effort: {effort}]")
 kqi_bytes = encode(input_bitmap, quality, subsample=subsample, alpha=alpha, metadata=metadata, enc_params=enc_params, comments=comments, description=description, license=license, diff_coeff=diff_coeff, icc=icc_profile, effort=effort, alpha_quality=alpha_quality, checksum=checksum, verbose=verbose, profile=profile)
 w, h = len(input_bitmap[0]), len(input_bitmap)
 print(f"Compressed to {len(kqi_bytes)} bytes ({round((len(kqi_bytes)*8)/(w*h), 3)} bpp) at {w} x {h}.")

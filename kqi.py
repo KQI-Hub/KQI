@@ -14,6 +14,7 @@ from haar import haar_on_plane, unhaar_plane
 from chunking import bitmap_to_chunkmap, chunkmap_to_bitmap, flat_bitmap_to_chunkmap
 from huffman import huffman_enc, huffman_dec
 from scqoi2 import compress, decompress
+from wavelet53 import legall_53_img, unlegall_53_img, le_quant, le_unquant
 from ppmgen import get_alpha, gal_pack
 
 def sparse_check(plane: list, sparse_val: int, flat: bool = True):
@@ -55,6 +56,23 @@ def kqi_haar_plane(channel, img_w, img_h, q, chw, sbw, fourlevels: bool = False)
         return ssss, sssh, sssv, sssd, ssh, ssv, ssd, sh, sv, sd, h, v, d
     else:
         return ss, sh, sv, sd, h, v, d
+
+def kqi_53_plane(channel, q, chw, sbw):
+    #ininin_w = [1+(q*chw*sbw[0]), 1+(q*chw*sbw[1]), 1+(q*chw*sbw[2]), 1+(q*chw*sbw[3])]
+    #inin_w = [None, 1+(q*chw*sbw[4]), 1+(q*chw*sbw[5]), 1+(q*chw*sbw[6])]
+    #in_w = [None, 1+(q*chw*sbw[7]), 1+(q*chw*sbw[8]), 1+(q*chw*sbw[9])]
+    #out_w = [None, 1+(q*chw*sbw[10]), 1+(q*chw*sbw[11]), 1+(q*chw*sbw[12])]
+
+    s, h, v, d = legall_53_img(channel)
+    _, h, v, d = le_quant(None, h, v, d)
+    ss, sh, sv, sd = legall_53_img(s)
+    _, sh, sv, sd = le_quant(None, sh, sv, sd)
+    sss, ssh, ssv, ssd = legall_53_img(ss)
+    _, ssh, ssv, ssd = le_quant(None, ssh, ssv, ssd)
+    ssss, sssh, sssv, sssd = legall_53_img(sss)
+    ssss, sssh, sssv, sssd = le_quant(ssss, sssh, sssv, sssd)
+
+    return flatten(ssss), flatten(sssh), flatten(sssv), flatten(sssd), flatten(ssh), flatten(ssv), flatten(ssd), flatten(sh), flatten(sv), flatten(sd), flatten(h), flatten(v), flatten(d)
 
 def flatten(lst):
     out = []
@@ -111,7 +129,7 @@ def encode(src_img, quality: int = 80, *, alpha = True, subsample: bool = False,
     assert alpha_quality>0 and alpha_quality<9, "Alpha quality out of range"
     assert effort>=0, "Effort cannot be under 0"
     assert profile>=0, "Profile cannot be under 0"
-    assert profile<=2, "Unknown/Unsupported Profile"
+    assert profile<=3, "Unknown/Unsupported Profile"
 
     bits = bytearray(b'kqif') # kqif header bytes 0-3
     # get dimensions
@@ -215,12 +233,18 @@ def encode(src_img, quality: int = 80, *, alpha = True, subsample: bool = False,
 
     fourlevels = bool(profile == 1)
 
-    y_sb = kqi_haar_plane(img_y, img_w, img_h, qd_coeff, y_w, subband_w, fourlevels)
-    if not grayscale:
-        # coss, cosh, cosv, cosd, coh, cov, cod
-        co_sb = kqi_haar_plane(img_co, cimg_w, cimg_h, qd_coeff, co_w, subband_w, fourlevels)
-        # cgss, cgsh, cgsv, cgsd, cgh, cgv, cgd
-        cg_sb = kqi_haar_plane(img_cg, cimg_w, cimg_h, qd_coeff, cg_w, subband_w, fourlevels)
+    if profile == 2:
+        y_sb = kqi_53_plane(img_y, qd_coeff, y_w, subband_w)
+        if not grayscale:
+            co_sb = kqi_53_plane(img_co, qd_coeff, co_w, subband_w)
+            cg_sb = kqi_53_plane(img_cg, qd_coeff, cg_w, subband_w)
+    else:
+        y_sb = kqi_haar_plane(img_y, img_w, img_h, qd_coeff, y_w, subband_w, fourlevels)
+        if not grayscale:
+            # coss, cosh, cosv, cosd, coh, cov, cod
+            co_sb = kqi_haar_plane(img_co, cimg_w, cimg_h, qd_coeff, co_w, subband_w, fourlevels)
+            # cgss, cgsh, cgsv, cgsd, cgh, cgv, cgd
+            cg_sb = kqi_haar_plane(img_cg, cimg_w, cimg_h, qd_coeff, cg_w, subband_w, fourlevels)
 
     if alpha:
         bits.extend(make_alpha_chunk("L", img_a, effort))
@@ -291,6 +315,44 @@ def decode_plane(sb, sizes, sbl, chroma=False): # Claude wrote this loop because
         k = 4 + 3 * i
         cur = unhaar_plane(flatten(cur), sb[k], sb[k + 1], sb[k + 2], None, chroma)
 
+def one_d_to_two_d(img, width):
+    if img is None:
+        return
+    img2d = []
+    height = len(img)//width # astonishing mathematics right here
+    offset = 0
+    for v in range(height):
+        img2d.append(img[offset:offset+width])
+        offset+=width
+    return img2d
+
+def decode_plane_53(sb, img_ew):
+    for i, p in enumerate(sb): # enumerate 🤓🤓🤓🤓
+        current_width = img_ew
+        if not i in (0, 1, 2, 3):
+            current_width*=2
+        if not i in (0, 1, 2, 3, 4, 5, 6):
+            current_width*=2
+        if not i in (0, 1, 2, 3, 4, 5, 6, 7, 8, 9):
+            current_width*=2
+
+        sb[i] = one_d_to_two_d(p, current_width)
+
+    ssss, sssh, sssv, sssd = le_unquant(sb[0], sb[1], sb[2], sb[3])
+
+    sss = unlegall_53_img(ssss, sssh, sssv, sssd)
+
+    _, ssh, ssv, ssd = le_unquant(None, sb[4], sb[5], sb[6])
+    ss = unlegall_53_img(sss, ssh, ssv, ssd)
+
+    _, sh, sv, sd = le_unquant(None, sb[7], sb[8], sb[9])
+    s = unlegall_53_img(ss, sh, sv, sd)
+
+    _, h, v, d = le_unquant(None, sb[10], sb[11], sb[12])
+    plane = unlegall_53_img(s, h, v, d)
+
+    return plane
+
 def kqi_to_chunks(kqi_bytes: bytes, verbose: bool = False):
     bw = 16 # start at the start of the 1st chunk
     chunk_layout = []
@@ -310,6 +372,9 @@ def kqi_to_chunks(kqi_bytes: bytes, verbose: bool = False):
         bw+=chk_len_i+8
     return chunk_layout, chunk_len, chunk_data
 
+def clamp(i, m=0, n=255): # keep i in a range. defaults to uint8 range
+    return min(max(i, m), n)
+
 def decode(kqi_bytes: bytes, *, verbose = False, recover = False):
     if kqi_bytes[0:4] != b'kqif':
         raise ValueError("Not a KQI Image!")
@@ -324,15 +389,16 @@ def decode(kqi_bytes: bytes, *, verbose = False, recover = False):
     img_hw, img_hh = (img_w+1)//2, (img_h+1)//2
     img_qw, img_qh = (img_hw+1)//2, (img_hh+1)//2
     img_ew, img_eh = (img_qw+1)//2, (img_qh+1)//2
+    img_sw = (img_ew+1)//2
 
     if profile == 0:
         img_sbl = ((img_hw+1)//2)*((img_hh+1)//2)
-    elif profile == 1:
+    elif profile in (1, 2):
         img_sbl = ((img_ew+1)//2)*((img_eh+1)//2)
 
     if profile == 0:
         y_sb, co_sb, cg_sb = [None]*7, [None]*7, [None]*7
-    elif profile == 1:
+    elif profile in (1, 2):
         y_sb, co_sb, cg_sb = [None]*13, [None]*13, [None]*13
     alph = None
 
@@ -340,13 +406,14 @@ def decode(kqi_bytes: bytes, *, verbose = False, recover = False):
         cimg_w, cimg_h = img_hw, img_hh
         cimg_hw, cimg_hh = img_qw, img_qh
         cimg_qw, cimg_qh = img_ew, img_eh
-        cimg_ew, cimg_eh = (img_ew+1)//2, (img_eh+1)//2
+        cimg_ew, cimg_eh = img_sw, (img_eh+1)//2
+        cimg_sw = (img_sw+1)//2
         if profile == 0:
             cimg_sbl = ((cimg_hw+1)//2)*((cimg_hh+1)//2)
-        elif profile == 1:
+        elif profile in (1, 2):
             cimg_sbl = ((cimg_ew+1)//2)*((cimg_eh+1)//2)
     else:
-        cimg_w, cimg_h, cimg_hw, cimg_hh, cimg_qw, cimg_qh, cimg_ew, cimg_eh, cimg_sbl = img_w, img_h, img_hw, img_hh, img_qw, img_qh, img_ew, img_eh, img_sbl
+        cimg_w, cimg_h, cimg_hw, cimg_hh, cimg_qw, cimg_qh, cimg_ew, cimg_eh, cimg_sw, cimg_sbl = img_w, img_h, img_hw, img_hh, img_qw, img_qh, img_ew, img_eh, img_sw, img_sbl
 
     bw = 16 # start at the start of the 1st chunk
     while True:
@@ -400,28 +467,32 @@ def decode(kqi_bytes: bytes, *, verbose = False, recover = False):
     if profile == 0:
         y_sizes  = [(img_hw, img_hh), (img_w, img_h)]
         c_sizes  = [(cimg_hw, cimg_hh), (cimg_w, cimg_h)]
-    elif profile == 1:
+    elif profile in (1, 2):
         y_sizes  = [(img_ew, img_eh), (img_qw, img_qh), (img_hw, img_hh), (img_w, img_h)]
         c_sizes  = [(cimg_ew, cimg_eh), (cimg_qw, cimg_qh), (cimg_hw, cimg_hh), (cimg_w, cimg_h)]
 
-    dimg_y = decode_plane(y_sb, y_sizes, img_sbl)
+    if profile in (0, 1):
+        dimg_y = decode_plane(y_sb, y_sizes, img_sbl)
+        if iscolor:
+            dimg_co = decode_plane(co_sb, c_sizes, cimg_sbl, True)
+            dimg_cg = decode_plane(cg_sb, c_sizes, cimg_sbl, True)
+    elif profile == 2:
+        dimg_y = decode_plane_53(y_sb, img_sw)
+        if iscolor:
+            dimg_co = decode_plane_53(co_sb, cimg_sw)
+            dimg_cg = decode_plane_53(cg_sb, cimg_sw)
 
-    if iscolor:
-        dimg_co = decode_plane(co_sb, c_sizes, cimg_sbl, True)
-        dimg_cg = decode_plane(cg_sb, c_sizes, cimg_sbl, True)
+        for y in range(len(dimg_y)):
+            for x in range(len(dimg_y[0])):
+                dimg_y[y][x] = clamp(dimg_y[y][x])
+        for y in range(len(dimg_co)):
+            for x in range(len(dimg_co[0])):
+                dimg_co[y][x] = clamp(dimg_co[y][x])
+                dimg_cg[y][x] = clamp(dimg_cg[y][x])
 
+    if channels > 2:
         return ycocg_r_to_rgb(dimg_y, dimg_co, dimg_cg, alph, subsampled=is_subsampled)
     elif channels == 2:
         return gal_pack(dimg_y, alph)
     else:
         return dimg_y
-
-# encoding
-#src_img = qoi_dec(open("sunset.qoi", "rb").read())
-#kqi = encode(src_img, alpha=False, subsample=True)
-#open("sunset_subsamp.kqi", "wb").write(kqi)
-
-# decoding
-#kqi = open("sunset_subsamp.kqi", "rb").read()
-#dimg = decode(kqi)
-#open("sunset_subsamp.pam", "wb").write(pam_from_list(dimg))
