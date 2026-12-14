@@ -58,21 +58,26 @@ def kqi_haar_plane(channel, img_w, img_h, q, chw, sbw, fourlevels: bool = False)
         return ss, sh, sv, sd, h, v, d
 
 def kqi_53_plane(channel, q, chw, sbw):
-    #ininin_w = [1+(q*chw*sbw[0]), 1+(q*chw*sbw[1]), 1+(q*chw*sbw[2]), 1+(q*chw*sbw[3])]
-    #inin_w = [None, 1+(q*chw*sbw[4]), 1+(q*chw*sbw[5]), 1+(q*chw*sbw[6])]
-    #in_w = [None, 1+(q*chw*sbw[7]), 1+(q*chw*sbw[8]), 1+(q*chw*sbw[9])]
-    #out_w = [None, 1+(q*chw*sbw[10]), 1+(q*chw*sbw[11]), 1+(q*chw*sbw[12])]
+    innest = [1+(q*chw*sbw[0]), 1+(q*chw*sbw[1]), 1+(q*chw*sbw[2]), 1+(q*chw*sbw[3])]
+    inner = [None, 1+(q*chw*sbw[4]), 1+(q*chw*sbw[5]), 1+(q*chw*sbw[6])]
+    outer = [None, 1+(q*chw*sbw[7]), 1+(q*chw*sbw[8]), 1+(q*chw*sbw[9])]
+    outest = [None, 1+(q*chw*sbw[10]), 1+(q*chw*sbw[11]), 1+(q*chw*sbw[12])]
 
-    s, h, v, d = legall_53_img(channel)
+    s, h, v, d = legall_53_img(channel, outest)
     _, h, v, d = le_quant(None, h, v, d)
-    ss, sh, sv, sd = legall_53_img(s)
+    ss, sh, sv, sd = legall_53_img(s, outer)
     _, sh, sv, sd = le_quant(None, sh, sv, sd)
-    sss, ssh, ssv, ssd = legall_53_img(ss)
+    sss, ssh, ssv, ssd = legall_53_img(ss, inner)
     _, ssh, ssv, ssd = le_quant(None, ssh, ssv, ssd)
-    ssss, sssh, sssv, sssd = legall_53_img(sss)
+    ssss, sssh, sssv, sssd = legall_53_img(sss, innest)
     ssss, sssh, sssv, sssd = le_quant(ssss, sssh, sssv, sssd)
 
-    return flatten(ssss), flatten(sssh), flatten(sssv), flatten(sssd), flatten(ssh), flatten(ssv), flatten(ssd), flatten(sh), flatten(sv), flatten(sd), flatten(h), flatten(v), flatten(d)
+    ssss, sssh, sssv, sssd = flatten(ssss), flatten(sssh), flatten(sssv), flatten(sssd)
+    ssh, ssv, ssd = flatten(ssh), flatten(ssv), flatten(ssd)
+    sh, sv, sd = flatten(sh), flatten(sv), flatten(sd)
+    h, v, d = flatten(h), flatten(v), flatten(d)
+
+    return ssss, sssh, sssv, sssd, ssh, ssv, ssd, sh, sv, sd, h, v, d
 
 def flatten(lst):
     out = []

@@ -39,7 +39,8 @@ Basic options:
  -p PROFILE
     sets KQI profile
     0 is 2-level Haar
-    1 is 4-level Haar, better for lower bitrates
+    1 is 4-level Haar, possibly better for lower bitrates
+    2 is 4-level CDF 5/3, doesn't have the blocking of Haar
 Advanced options:
  -d DESCRIPTION
     Embeds a description of the image into the file

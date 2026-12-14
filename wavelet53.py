@@ -38,8 +38,13 @@ def transpose(m): # flop x and y
 def clamp(i, m=0, n=255): # keep i in a range. defaults to uint8 range
     return min(max(i, m), n)
 
+def lose_data(s, qw):
+    if qw > abs(s):
+        return 0
+    return round(round((s)/qw)*qw)
+
 # transform
-def legall_53_img(img):
+def legall_53_img(img, qw = [None, None, None, None]):
     lf = []
     hf = []
     # compose the horizontal wavelet things
@@ -56,6 +61,16 @@ def legall_53_img(img):
     for coll, colh in zip(vlf, vhf):
         tm5, tm6 = legall53.tf(coll)
         tm7, tm8 = legall53.tf(colh)
+
+        if qw[0]:
+            tm5 = [lose_data(s, qw[0]) for s in tm5]
+        if qw[2]:
+            tm6 = [lose_data(s, qw[2]) for s in tm6]
+        if qw[1]:
+            tm7 = [lose_data(s, qw[1]) for s in tm7]
+        if qw[3]:
+            tm8 = [lose_data(s, qw[3]) for s in tm8]
+
         ll.append(tm5)
         lh.append(tm6)
         hl.append(tm7)
