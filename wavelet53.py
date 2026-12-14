@@ -25,12 +25,13 @@ def hh_compand(n):
     return hh_lut[clamp(n+510, 0, 1020)]
 
 # not quantization tables
-def transpose(m):
+def transpose(m): # flop x and y
     return [list(col) for col in zip(*m)]
 
-def clamp(i, m=0, n=255):
+def clamp(i, m=0, n=255): # keep i in a range. defaults to uint8 range
     return min(max(i, m), n)
 
+# transform
 def legall_53_img(img):
     lf = []
     hf = []
@@ -40,17 +41,9 @@ def legall_53_img(img):
         lf.append(tm1)
         hf.append(tm2)
     # get collums
-    vlf = []
-    vhf = []
-    for cf in range(len(lf[0])):
-        tm3 = []
-        tm4 = []
-        for row in lf:
-            tm3.append(row[cf])
-        for row in hf:
-            tm4.append(row[cf])
-        vlf.append(tm3)
-        vhf.append(tm4)
+    vlf = transpose(lf)
+    vhf = transpose(hf)
+
     # transform collumns
     ll, lh, hl, hh = [], [], [], []
     for coll, colh in zip(vlf, vhf):
@@ -62,10 +55,32 @@ def legall_53_img(img):
         hh.append(tm8)
     return transpose(ll), transpose(lh), transpose(hl), transpose(hh)
 
+def list_get(lst, index, default=None):
+    return lst[index] if 0 <= index < len(lst) else default
+
+# reverse transform
+def unlegall_53_img(ll, lh, hl, hh):
+    fll, flh, fhl, fhh = transpose(ll), transpose(lh), transpose(hl), transpose(hh)
+    lf, hf = [], []
+    for i in range(len(fll)):
+        coll, colh = list_get(fll, i, []), list_get(flh, i, [])
+        lf.append(legall53.itf(coll, colh))
+    for i in range(len(fll)):
+        coll, colh = list_get(fhl, i, []), list_get(fhh, i, [])
+        hf.append(legall53.itf(coll, colh))
+
+    img = []
+    flf, fhf = transpose(lf), transpose(hf)
+    for i in range(len(flf)):
+        lfc, hfc = list_get(flf, i, []), list_get(fhf, i, [])
+        img.append(legall53.itf(lfc, hfc))
+    return img
+
 ll, lh, hl, hh = legall_53_img(img)
 #print(len(ll), len(ll[0]))
 #print(len(img), len(img[0]))
 #print(ll, lh, hl, hh)
+"""
 llc = [[ll_lut[v+158] for v in row] for row in ll]
 lhc = [[hllh_compand(v) for v in row] for row in lh]
 hlc = [[hllh_compand(v) for v in row] for row in hl]
@@ -75,3 +90,10 @@ open("LL.pgm", 'wb').write(ppmgen.pgm_from_list(llc))
 open("LH.pgm", 'wb').write(ppmgen.pgm_from_list(lhc))
 open("HL.pgm", 'wb').write(ppmgen.pgm_from_list(hlc))
 open("HH.pgm", 'wb').write(ppmgen.pgm_from_list(hhc))
+"""
+
+img = unlegall_53_img(ll, [[]], [[]], [[]])
+
+print(img)
+
+open("img_restored_just_ll.pgm", 'wb').write(ppmgen.pgm_from_list(img))

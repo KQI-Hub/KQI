@@ -23,8 +23,8 @@ def itf(lf, hf):
     sequence = [None]*(len(lf)*2)
 
     for i, lv in enumerate(lf):
-        hv = list_get(hf, i-1, hf[i])
-        sequence[i*2] = lv - ((hv + hf[i] + 2) >> 2)
+        hv = list_get(hf, i-1, list_get(hf, i, 0))
+        sequence[i*2] = lv - ((hv + list_get(hf, i, 0) + 2) >> 2)
 
     for i in range(0, len(sequence), 2):
         v = sequence[i]
@@ -32,6 +32,6 @@ def itf(lf, hf):
 
         iv = (v+nv)>>1
 
-        sequence[i+1] = hf[i>>1]+iv
+        sequence[i+1] = list_get(hf, i>>1, 0)+iv
 
     return sequence
