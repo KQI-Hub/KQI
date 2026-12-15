@@ -235,8 +235,10 @@ def encode(src_img, quality: int = 80, *, alpha = True, channel_mode: int = 0, m
 
     if profile == 0:
         subband_w = [0.4, 0.85, 0.85, 1.35, 1.9, 1.9, 2.2]
-    else: # SSSS, SSSH/SSSV, SSSD, SSH/SSV, SSD, SH/SV, SD, H/V, D
-        subband_w = [0.25, 0.35, 0.35, 0.45, 0.85, 0.85, 1.35, 1.9, 1.9, 2.2, 2.5, 2.5, 2.8]
+    #elif profile == 1: # SSSS, SSSH/SSSV, SSSD, SSH/SSV, SSD, SH/SV, SD, H/V, D
+    #    subband_w = [0.25, 0.35, 0.35, 0.45, 0.85, 0.85, 1.35, 1.9, 1.9, 2.2, 2.5, 2.5, 2.8]
+    elif profile in (1, 2): # SSSS, SSSH/SSSV, SSSD, SSH/SSV, SSD, SH/SV, SD, H/V, D
+        subband_w = [0.18, 0.19, 0.19, 0.78, 0.52, 0.52, 1.65, 1.4, 1.4, 2.4, 1.9, 1.9, 4.4]
 
     if verbose:
         print('Encoding KQI pixel data')
