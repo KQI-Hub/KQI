@@ -48,6 +48,10 @@ Advanced options:
  -l LICENSE
     Embeds license information into the image
     Layout: SPDX Copyright_Year Author_Name
+ -co COMMENT
+    Add a comment into the KQI bitstream
+ -i FILE_PATH
+    Embed ICC Color Profile into image
  -nm
     Skip adding standard KQI metadata (File Creation time and Encoder information)
  -ap FILE_PATH
@@ -55,11 +59,10 @@ Advanced options:
     If unspecified, no alpha is added or it is derived from the input image
  -na
     Ignore alpha channel on input image (implicit if -a is specified)
- -i FILE_PATH
-    Embed ICC Color Profile into image
- -c COMMENT
-    Add a comment into the KQI bitstream
  -r
+    Disable iRCT, encode RGB directly
+    Will likely result in larger images
+ -ch
     Enable CRC and Container backup chunks
  -v
     Enable verbose logging
@@ -69,7 +72,7 @@ Advanced options:
 src = sys.argv[1]
 out = sys.argv[2]
 
-subsample = False
+channel_mode = 0
 alpha = True
 metadata = True
 effort = 2
@@ -94,8 +97,10 @@ for arg in sys.argv[3:]:
 
 for arg in cli_args:
     if arg.startswith("-s"):
-        subsample = True
+        channel_mode = 1
     if arg.startswith("-r"):
+        channel_mode = 2
+    if arg.startswith("-ch"):
         checksum = True
     if arg.startswith("-v"):
         verbose = True
@@ -119,7 +124,7 @@ for arg in cli_args:
 
     if arg.startswith("-nm"):
         metadata = False
-    if arg.startswith("-c"):
+    if arg.startswith("-co"):
         comments.append(arg[3:])
     if arg.startswith("-d"):
         description = arg[3:]
@@ -155,7 +160,7 @@ else:
     raise ValueError("Unsupported import format!")
 
 print(f"Encoding [Profile {profile}, q{quality}, Entropy Effort: {effort}]")
-kqi_bytes = encode(input_bitmap, quality, subsample=subsample, alpha=alpha, metadata=metadata, enc_params=enc_params, comments=comments, description=description, license=license, diff_coeff=diff_coeff, icc=icc_profile, effort=effort, alpha_quality=alpha_quality, checksum=checksum, verbose=verbose, profile=profile)
+kqi_bytes = encode(input_bitmap, quality, channel_mode=channel_mode, alpha=alpha, metadata=metadata, enc_params=enc_params, comments=comments, description=description, license=license, diff_coeff=diff_coeff, icc=icc_profile, effort=effort, alpha_quality=alpha_quality, checksum=checksum, verbose=verbose, profile=profile)
 w, h = len(input_bitmap[0]), len(input_bitmap)
 print(f"Compressed to {len(kqi_bytes)} bytes ({round((len(kqi_bytes)*8)/(w*h), 3)} bpp) at {w} x {h}.")
 

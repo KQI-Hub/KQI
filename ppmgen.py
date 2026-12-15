@@ -141,3 +141,31 @@ def gal_pack(graymap, alphamap):
         for pxi, px in enumerate(row):
             out[-1].append((px, px, px, alphamap[(len(graymap[0])*rwi)+pxi]))
     return out
+
+def to_planar(img):
+    r = []
+    g = []
+    b = []
+    for row in img:
+        r.append([])
+        g.append([])
+        b.append([])
+        for px in row:
+            r[-1].append(px[0])
+            g[-1].append(px[1])
+            b[-1].append(px[2])
+    return r, g, b
+
+def from_planar(r, g, b, a=None):
+    img = []
+    if a:
+        for rrow, grow, brow, arow in zip(r, g, b, a):
+            img.append([])
+            for rpx, gpx, bpx, apx in zip(rrow, grow, brow, arow):
+                img[-1].append((rpx, gpx, bpx, apx))
+    else:
+        for rrow, grow, brow in zip(r, g, b):
+            img.append([])
+            for rpx, gpx, bpx in zip(rrow, grow, brow):
+                img[-1].append((rpx, gpx, bpx))
+    return img

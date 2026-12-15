@@ -15,7 +15,7 @@ from chunking import bitmap_to_chunkmap, chunkmap_to_bitmap, flat_bitmap_to_chun
 from huffman import huffman_enc, huffman_dec
 from scqoi2 import compress, decompress
 from wavelet53 import legall_53_img, unlegall_53_img, le_quant, le_unquant
-from ppmgen import get_alpha, gal_pack
+from ppmgen import get_alpha, gal_pack, to_planar, from_planar
 
 def sparse_check(plane: list, sparse_val: int, flat: bool = True):
     if flat:
@@ -129,7 +129,7 @@ def make_alpha_chunk(ctype: str, plane: bytes, effort: int):
     chk.extend(cdata)
     return chk
 
-def encode(src_img, quality: int = 80, *, alpha = True, subsample: bool = False, metadata: bool = True, comments: list = None, enc_params: str = "", description: str = None, license = None, diff_coeff = None, icc: bytes = None, effort: int = 2, alpha_quality: int = 8, checksum: bool = False, verbose: bool = False, profile: int = 0):
+def encode(src_img, quality: int = 80, *, alpha = True, channel_mode: int = 0, metadata: bool = True, comments: list = None, enc_params: str = "", description: str = None, license = None, diff_coeff = None, icc: bytes = None, effort: int = 2, alpha_quality: int = 8, checksum: bool = False, verbose: bool = False, profile: int = 0):
     assert quality>=1 and quality<=100, "Image quality out of range"
     assert alpha_quality>0 and alpha_quality<9, "Alpha quality out of range"
     assert effort>=0, "Effort cannot be under 0"
@@ -141,6 +141,9 @@ def encode(src_img, quality: int = 80, *, alpha = True, subsample: bool = False,
     img_w = len(src_img[0])
     img_h = len(src_img)
     img_hw, img_hh = (img_w+1)//2, (img_h+1)//2
+
+    subsample = True if channel_mode == 1 else False
+
     if subsample:
         cimg_w, cimg_h = img_hw, img_hh
         cimg_hw, cimg_hh = (img_hw+1)//2, (img_hh+1)//2
@@ -183,7 +186,7 @@ def encode(src_img, quality: int = 80, *, alpha = True, subsample: bool = False,
     bits.append(channels) # channels count, byte 12
 
     bits.append(bool(icc)*2) # colorspace, 0=sRGB+lA; 1=lRGBA; 2=ICC Chunk, byte 13
-    bits.append(int(subsample)) # subsampling mode, 0=4:4:4, 1=4:2:0; byte 14
+    bits.append(channel_mode) # pixel format, 0 is YCoCgRC444, 1 is YCoCgRC420; 2 is RGB
     bits.append(profile) # profile setting byte, byte 15
 
     if verbose:
@@ -210,6 +213,8 @@ def encode(src_img, quality: int = 80, *, alpha = True, subsample: bool = False,
     # lossy companded YCoCg-R, it is good for colors with low saturation
     if grayscale:
         img_y = src_img
+    elif channel_mode == 2:
+        img_y, img_co, img_cg = to_planar(src_img)
     else:
         img_y, img_co, img_cg = rgb_to_ycocg_r(src_img, subsample=subsample)
 
@@ -225,6 +230,9 @@ def encode(src_img, quality: int = 80, *, alpha = True, subsample: bool = False,
     y_w = 1.5
     co_w = 1.8
     cg_w = 1.9
+    if channel_mode == 2:
+        y_w, co_w, cg_w = 1.6, 1.6, 1.6
+
     if profile == 0:
         subband_w = [0.4, 0.85, 0.85, 1.35, 1.9, 1.9, 2.2]
     else: # SSSS, SSSH/SSSV, SSSD, SSH/SSV, SSD, SH/SV, SD, H/V, D
@@ -254,22 +262,28 @@ def encode(src_img, quality: int = 80, *, alpha = True, subsample: bool = False,
     if alpha:
         bits.extend(make_alpha_chunk("L", img_a, effort))
 
+    nv, nvc = 0, 128
+    if profile == 2:
+        nv, nvc = 32, 160
+    if channel_mode == 2:
+        nvc = nv
+
     if grayscale:
         for sbt, sby in enumerate(y_sb):
-            sp = sparse_check(sby, 0) if sbt == 0 else sparse_check(sby, 127)
+            sp = sparse_check(sby, nv) if sbt == 0 else sparse_check(sby, 127)
             if not sp:
                 bits.extend(make_subband_chunk("Y", sby, sbt, effort))
     else:
         for sbt, (sby, sbco, sbcg) in enumerate(zip(y_sb, co_sb, cg_sb)):
-            spy = sparse_check(sby, 0) if sbt == 0 else sparse_check(sby, 127)
+            spy = sparse_check(sby, nv) if sbt == 0 else sparse_check(sby, 127)
             if not spy:
                 bits.extend(make_subband_chunk("Y", sby, sbt, effort))
 
-            spco = sparse_check(sbco, 128) if sbt == 0 else sparse_check(sbco, 127)
+            spco = sparse_check(sbco, nvc) if sbt == 0 else sparse_check(sbco, 127)
             if not spco:
                 bits.extend(make_subband_chunk("O", sbco, sbt, effort))
 
-            spcg = sparse_check(sbcg, 128) if sbt == 0 else sparse_check(sbcg, 127)
+            spcg = sparse_check(sbcg, nvc) if sbt == 0 else sparse_check(sbcg, 127)
             if not spcg:
                 bits.extend(make_subband_chunk("G", sbcg, sbt, effort))
 
@@ -331,7 +345,17 @@ def one_d_to_two_d(img, width):
         offset+=width
     return img2d
 
-def decode_plane_53(sb, img_ew):
+def decode_plane_53(sb, img_ew, sbl, chroma=False):
+    if sb[0] is None:
+        sb[0] = []
+
+    nv = 32 # 0 in companded 5/3 LL
+    if chroma:
+        nv = 160 # 128 in companded 5/3 LL
+
+    while len(sb[0]) < sbl:
+        sb[0].append(nv) 
+
     for i, p in enumerate(sb): # enumerate 🤓🤓🤓🤓
         current_width = img_ew
         if not i in (0, 1, 2, 3):
@@ -387,19 +411,21 @@ def decode(kqi_bytes: bytes, *, verbose = False, recover = False):
     img_h = int.from_bytes(kqi_bytes[8:12], "little")
     channels = kqi_bytes[12]
     colorspace = kqi_bytes[13]
-    is_subsampled = bool(kqi_bytes[14])
+    chanelmode = kqi_bytes[14]
     profile = kqi_bytes[15]
     iscolor = channels > 2
+
+    assert profile <3, "Invalid or Unsupported kqif file type!"
 
     img_hw, img_hh = (img_w+1)//2, (img_h+1)//2
     img_qw, img_qh = (img_hw+1)//2, (img_hh+1)//2
     img_ew, img_eh = (img_qw+1)//2, (img_qh+1)//2
-    img_sw = (img_ew+1)//2
+    img_sw, img_sh = (img_ew+1)//2, (img_eh+1)//2
 
     if profile == 0:
-        img_sbl = ((img_hw+1)//2)*((img_hh+1)//2)
+        img_sbl = img_qw*img_qh
     elif profile in (1, 2):
-        img_sbl = ((img_ew+1)//2)*((img_eh+1)//2)
+        img_sbl = img_sw*img_sh
 
     if profile == 0:
         y_sb, co_sb, cg_sb = [None]*7, [None]*7, [None]*7
@@ -407,18 +433,18 @@ def decode(kqi_bytes: bytes, *, verbose = False, recover = False):
         y_sb, co_sb, cg_sb = [None]*13, [None]*13, [None]*13
     alph = None
 
-    if is_subsampled:
+    if chanelmode == 1:
         cimg_w, cimg_h = img_hw, img_hh
         cimg_hw, cimg_hh = img_qw, img_qh
         cimg_qw, cimg_qh = img_ew, img_eh
-        cimg_ew, cimg_eh = img_sw, (img_eh+1)//2
-        cimg_sw = (img_sw+1)//2
+        cimg_ew, cimg_eh = img_sw, img_sh
+        cimg_sw, cimg_sh = (img_sw+1)//2, (img_sh+1)//2
         if profile == 0:
-            cimg_sbl = ((cimg_hw+1)//2)*((cimg_hh+1)//2)
+            cimg_sbl = cimg_qw*cimg_qh
         elif profile in (1, 2):
-            cimg_sbl = ((cimg_ew+1)//2)*((cimg_eh+1)//2)
+            cimg_sbl = cimg_sw*cimg_sh
     else:
-        cimg_w, cimg_h, cimg_hw, cimg_hh, cimg_qw, cimg_qh, cimg_ew, cimg_eh, cimg_sw, cimg_sbl = img_w, img_h, img_hw, img_hh, img_qw, img_qh, img_ew, img_eh, img_sw, img_sbl
+        cimg_w, cimg_h, cimg_hw, cimg_hh, cimg_qw, cimg_qh, cimg_ew, cimg_eh, cimg_sw, cimg_sh, cimg_sbl = img_w, img_h, img_hw, img_hh, img_qw, img_qh, img_ew, img_eh, img_sw, img_sh, img_sbl
 
     bw = 16 # start at the start of the 1st chunk
     while True:
@@ -429,7 +455,11 @@ def decode(kqi_bytes: bytes, *, verbose = False, recover = False):
             print ("An error occured in image decoding! Read past end of KQI file, eF marker missed! File may be severely corrupted!")
             break
 
-        chk_len = int.from_bytes(kqi_bytes[bw+2:bw+8], "little")
+        if TwoCC[0] == 106:
+            chk_len = 0 # junction blocks (jX) use the len field as payload
+        else:
+            chk_len = int.from_bytes(kqi_bytes[bw+2:bw+8], "little")
+
         if TwoCC == b'sY':
             sbid = kqi_bytes[bw+8]
             if verbose:
@@ -482,10 +512,10 @@ def decode(kqi_bytes: bytes, *, verbose = False, recover = False):
             dimg_co = decode_plane(co_sb, c_sizes, cimg_sbl, True)
             dimg_cg = decode_plane(cg_sb, c_sizes, cimg_sbl, True)
     elif profile == 2:
-        dimg_y = decode_plane_53(y_sb, img_sw)
+        dimg_y = decode_plane_53(y_sb, img_sw, img_sbl)
         if iscolor:
-            dimg_co = decode_plane_53(co_sb, cimg_sw)
-            dimg_cg = decode_plane_53(cg_sb, cimg_sw)
+            dimg_co = decode_plane_53(co_sb, cimg_sw, cimg_sbl, True)
+            dimg_cg = decode_plane_53(cg_sb, cimg_sw, cimg_sbl, True)
 
         for y in range(len(dimg_y)):
             for x in range(len(dimg_y[0])):
@@ -496,7 +526,10 @@ def decode(kqi_bytes: bytes, *, verbose = False, recover = False):
                 dimg_cg[y][x] = clamp(dimg_cg[y][x])
 
     if channels > 2:
-        return ycocg_r_to_rgb(dimg_y, dimg_co, dimg_cg, alph, subsampled=is_subsampled)
+        if chanelmode == 2:
+            return from_planar(dimg_y, dimg_co, dimg_cg, alph)
+        else:
+            return ycocg_r_to_rgb(dimg_y, dimg_co, dimg_cg, alph, subsampled=bool(chanelmode))
     elif channels == 2:
         return gal_pack(dimg_y, alph)
     else:

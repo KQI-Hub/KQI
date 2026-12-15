@@ -14,11 +14,11 @@ for _ in range(2):
     l+=1
     companded.append(l)
 # index 32 is 0, start of unquantized range
-for _ in range(127):
+for _ in range(128):
     l+=1
     companded.append(l)
-# index 159 is 127, start of half-precision range
-for _ in range(64):
+# index 160 is 128, start of half-precision range
+for _ in range(63):
     l+=2
     companded.append(l)
 # index 224 is the start of the high-pass/over-255 range
@@ -31,10 +31,10 @@ for _ in range(12):
 for _ in range(12):
     l+=8
     companded.append(l)
-#companded[255]=415 we dont need this actually
+companded[255]=415
 
 print(companded)
 print(len(companded))
 print(companded[32])
-print(companded[159])
+print(companded[160])
 print(companded[255])
